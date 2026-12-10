@@ -23,6 +23,9 @@ If `python3 -m venv` fails because `ensurepip` is missing (Debian/Ubuntu without
 `python3-venv`), run `python3 -m venv --without-pip .venv` and then
 `pip --python .venv/bin/python install -r requirements.txt`.
 
+Working on a remote Linux server from a Mac (SSH, uv, configs, running, copying figures back):
+see [docs/remote-usage.md](docs/remote-usage.md).
+
 ## Part 1: raw files → x, y, z table
 
 ```bash
