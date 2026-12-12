@@ -1,8 +1,9 @@
 # Colour-map settings for scripts/plot_map.py.
-# Relative paths are relative to this file.
+# Relative paths are relative to this file. {data} = the run folder and {run} = the run name,
+# passed on by build_xyz.py; on their own: --data / --run, or the input table's folder / name.
 
 input: ../examples/synthetic_PL.csv     # x, y, z table (.csv / .txt / .dat / .xlsx)
-output: ../output/synthetic_PL           # file name without extension
+output: "{data}/{run}_map"             # file name without extension
 formats: [png, tiff, pdf, svg]
 dpi: 600
 scales: [linear]                         # colour scales to draw: linear and/or log; log -> <output>_log.*

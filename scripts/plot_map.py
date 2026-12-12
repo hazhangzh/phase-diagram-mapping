@@ -4,10 +4,17 @@
     python scripts/plot_map.py config/plot.yaml
     python scripts/plot_map.py config/plot.yaml --input other.csv --output output/other
     python scripts/plot_map.py data.csv                 # defaults, labels from the CSV header
+    python scripts/plot_map.py config/plot.yaml --input "/data/run 1/run_1_xyz.csv"
+    python scripts/plot_map.py config/plot.yaml --data "/data/run 1"
+
+In input/output, "{run}" becomes --run, or the input table's name without "_xyz"; "{data}"
+becomes --data, or the input table's folder; with only --data, {run} is that folder's name
+(spaces -> "_"). build_xyz.py passes all of them, so one plot config serves every run.
 """
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -28,11 +35,26 @@ def resolve(p, base: Path) -> Path:
     return p if p.is_absolute() else (base / p).resolve()
 
 
+def fill(p, **values):
+    if p is None:
+        return p
+    s = str(p)
+    for key, value in values.items():
+        tag = "{" + key + "}"
+        if tag in s:
+            if not value:
+                raise SystemExit(f"'{p}' uses {tag}: give --{key} or --input TABLE")
+            s = s.replace(tag, str(value))
+    return s
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("source", help="plot.yaml config, or an x,y,z table to plot with defaults")
     ap.add_argument("--input", help="x,y,z table (overrides the config)")
     ap.add_argument("--output", help="output name without extension (overrides the config)")
+    ap.add_argument("--run", help="run name for {run} in the config's input/output")
+    ap.add_argument("--data", help="run folder for {data} in the config's input/output")
     ap.add_argument("--formats", nargs="+", help="e.g. png pdf")
     ap.add_argument("--dpi", type=int)
     ap.add_argument("--scales", nargs="+", choices=["linear", "log"],
@@ -46,11 +68,24 @@ def main(argv=None):
     else:
         cfg, base = {"input": str(src.resolve())}, Path.cwd()
 
-    inp = Path(args.input).resolve() if args.input else resolve(cfg["input"], base)
+    if args.input:
+        table = Path(args.input).resolve()
+    elif "{" not in str(cfg["input"]):
+        table = resolve(cfg["input"], base)
+    else:
+        table = None
+    data = Path(args.data).expanduser().resolve() if args.data else (table.parent if table else None)
+    if args.run:
+        run = args.run
+    elif table:
+        run = re.sub(r"_xyz$", "", table.stem)
+    else:
+        run = re.sub(r"\s+", "_", data.name.strip()) if data else None
+    inp = table or resolve(fill(cfg["input"], run=run, data=data), base)
     if args.output:
         out = Path(args.output).resolve()
     elif "output" in cfg:
-        out = resolve(cfg["output"], base)
+        out = resolve(fill(cfg["output"], run=run, data=data), base)
     else:
         out = inp.with_suffix("")
     formats = args.formats or cfg.get("formats", ["png", "tiff", "pdf", "svg"])

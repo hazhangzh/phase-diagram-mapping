@@ -148,3 +148,72 @@ def test_cli_build_and_plot(tmp_path):
         plot_map.main = orig
     assert (tmp_path / "out" / "xyz.csv").exists()
     assert (tmp_path / "out" / "map.png").exists()
+
+
+def test_cli_data_dir_and_run_names(tmp_path, monkeypatch):
+    # Two runs with the same layout; one config, switched by data_dir or --data.
+    run_a, run_b = tmp_path / "11232026_wse2 gated", tmp_path / "12092026 other run"
+    make_run(run_a, [-1.0, 0.0, 1.0])
+    make_run(run_b, [-2.0, 2.0])
+    cfgdir = tmp_path / "config"
+    cfgdir.mkdir()
+    cfg = cfgdir / "build.yaml"
+    cfg.write_text(
+        f'data_dir: "{run_a}"\n'
+        "raw: {folder: map, x_file: xvector.txt}\n"
+        "output: ../out/{run}_xyz.csv\n"
+        "plot: [p1.yaml, p2.yaml]\n")
+    for name, scale in (("p1", "linear"), ("p2", "log")):
+        (cfgdir / f"{name}.yaml").write_text(
+            f"input: ../out/{{run}}_xyz.csv\noutput: ../out/{{run}}_{name}\n"
+            f"formats: [png]\ndpi: 40\nscales: [{scale}]\n")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_xyz as cli
+    import plot_map
+
+    cli.main([str(cfg)])
+    out = tmp_path / "out"
+    assert read_xyz(out / "11232026_wse2_gated_xyz.csv").y.tolist() == [-1.0, 0.0, 1.0]
+    assert (out / "11232026_wse2_gated_p1.png").exists()
+    assert (out / "11232026_wse2_gated_p2_log.png").exists()
+
+    monkeypatch.chdir(run_b)                       # --data relative to the current folder
+    cli.main([str(cfg), "--data", ".", "--no-plot"])
+    assert read_xyz(out / "12092026_other_run_xyz.csv").y.tolist() == [-2.0, 2.0]
+
+    cli.main([str(cfg), "--data", str(run_b), "--run", "b", "--no-plot"])
+    assert (out / "b_xyz.csv").exists()
+
+    # plot config on its own: {run} from --run
+    plot_map.main([str(cfgdir / "p1.yaml"), "--run", "b"])
+    assert (out / "b_p1.png").exists()
+    with pytest.raises(SystemExit):
+        plot_map.main([str(cfgdir / "p1.yaml")])   # {run} unknown
+
+    with pytest.raises(SystemExit):
+        cli.main([str(cfg), "--data", str(tmp_path / "missing")])
+
+
+def test_cli_outputs_into_data_dir(tmp_path):
+    run = tmp_path / "12112026 wse2 gated"
+    make_run(run, [-1.0, 1.0])
+    cfgdir = tmp_path / "config"
+    cfgdir.mkdir()
+    (cfgdir / "build.yaml").write_text(
+        f'data_dir: "{run}"\nraw: {{folder: map, x_file: xvector.txt}}\n'
+        'output: "{data}/{run}_xyz.csv"\nplot: plot.yaml\n')
+    (cfgdir / "plot.yaml").write_text(
+        'input: "{data}/{run}_xyz.csv"\noutput: "{data}/{run}_map"\n'
+        "formats: [png]\ndpi: 40\nscales: [linear]\n")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_xyz as cli
+    import plot_map
+
+    cli.main([str(cfgdir / "build.yaml")])
+    assert (run / "12112026_wse2_gated_xyz.csv").exists()
+    assert (run / "12112026_wse2_gated_map.png").exists()
+    assert len(find_files(run / "map")[0]) == 2          # raw folder untouched
+
+    (run / "12112026_wse2_gated_map.png").unlink()
+    plot_map.main([str(cfgdir / "plot.yaml"), "--data", str(run)])   # redraw: --data only
+    assert (run / "12112026_wse2_gated_map.png").exists()

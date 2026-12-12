@@ -102,12 +102,13 @@ cp config/build.yaml config/my_run.build.local.yaml
 nano config/my_run.build.local.yaml
 ```
 
-Lines to change (quote paths with spaces; relative paths are relative to the config file):
+Lines to change (quote paths with spaces):
 
 ```yaml
+data_dir: "/data/<run>"    # the run folder: the only path that changes between runs
 raw:
-  folder: "/data/<run>/map"
-  x_file: "/data/<run>/xvector.txt"
+  folder: map              # relative to data_dir
+  x_file: xvector.txt      # relative to data_dir
   combine: mean            # average the CCD rows of each line
   background: null         # a laser-off dark spectrum, once you have one
 x:
@@ -116,9 +117,14 @@ labels:
   x: Energy (eV)
   y: Bottom Gate (V)
   z: PL (counts)
-output: ../output/my_run_xyz.csv
-plot: my_run.plot.local.yaml     # draw the map right after; null = table only
+output: "{data}/{run}_xyz.csv"   # {data} = data_dir, {run} = its folder name; quotes needed
+plot: my_run.plot.local.yaml     # draw the map right after; a list for several; null = table only
 ```
+
+`{run}` is the data folder name with spaces turned into `_` (`/data/12092026 wse2 gated` →
+`12092026_wse2_gated`); set `run_name:` to choose another. The table and maps are saved in the
+run folder next to `map/`, so each run keeps its own results. For one results folder instead,
+use e.g. `output: ../output/{run}_xyz.csv` (relative to the config file).
 
 In nano: `Ctrl+O`, `Enter` to save, `Ctrl+X` to exit.
 
@@ -130,8 +136,8 @@ nano config/my_run.plot.local.yaml
 ```
 
 ```yaml
-input: ../output/my_run_xyz.csv
-output: ../output/my_run_map
+input: "{data}/{run}_xyz.csv"    # {data} and {run} are passed on by build_xyz.py
+output: "{data}/{run}_map"
 scales: [linear, log]      # both maps; the log one is saved as *_log.*
 labels:
   y: {name: Bottom Gate, unit: V}
@@ -141,8 +147,9 @@ map:
   rasterize_map: false     # true = much smaller PDF/SVG, text still editable
 ```
 
-For an extra map (e.g. a zoom), copy this file again, say to `my_run.plot_zoom.local.yaml`, and
-change `y_range`, `scales` and `output`.
+For an extra map (e.g. a zoom), copy this file again, say to `my_run.plot_zoom.local.yaml`,
+change `y_range`, `scales` and `output` (e.g. `"{data}/{run}_map_zoom"`), and list both under
+`plot:` in the build config.
 
 ## 7. Run
 
@@ -152,23 +159,32 @@ Table and maps in one go:
 python scripts/build_xyz.py config/my_run.build.local.yaml
 ```
 
+Another run with the same settings, without editing anything:
+
+```bash
+python scripts/build_xyz.py config/my_run.build.local.yaml --data "/data/<other run>"
+cd "/data/<other run>" && python ~/phase-diagram-mapping/scripts/build_xyz.py ~/phase-diagram-mapping/config/my_run.build.local.yaml --data .
+```
+
 Example output:
 
 ```
+config: .../config/my_run.build.local.yaml
+data:   /data/<run>  (run: <run>)
 500 raw files, 500 steps, 1 run(s) per step, 13 column(s) per file
 skipped (name does not match the pattern): 1_background.txt, target.txt
 x: 2048 points, 1.604 .. 1.77987; y: 500 values, -5.00004 .. 4.99994; ...
-table: .../output/my_run_xyz.csv
-.../output/my_run_map.png  (.tiff .pdf .svg)
-.../output/my_run_map_log.png  (...)
+table: /data/<run>/<run>_xyz.csv
+/data/<run>/<run>_map.png  (.tiff .pdf .svg)
+/data/<run>/<run>_map_log.png  (...)
 ```
 
 Redraw maps from the existing table (no rebuild):
 
 ```bash
-python scripts/plot_map.py config/my_run.plot.local.yaml
-python scripts/plot_map.py config/my_run.plot_zoom.local.yaml
-python scripts/plot_map.py config/my_run.plot.local.yaml --scales log --formats png --dpi 300
+python scripts/plot_map.py config/my_run.plot.local.yaml --data "/data/<run>"
+python scripts/plot_map.py config/my_run.plot_zoom.local.yaml --data "/data/<run>"
+python scripts/plot_map.py config/my_run.plot.local.yaml --data "/data/<run>" --scales log --formats png --dpi 300
 ```
 
 Only the table: `python scripts/build_xyz.py config/my_run.build.local.yaml --no-plot`.
@@ -178,7 +194,7 @@ Only the table: `python scripts/build_xyz.py config/my_run.build.local.yaml --no
 On the Mac:
 
 ```bash
-rsync -av "<user>@<server>:~/phase-diagram-mapping/output/*.png" ~/Desktop/pl_maps/
+rsync -av "<user>@<server>:/data/<run>/*.png" ~/Desktop/pl_maps/
 open ~/Desktop/pl_maps
 ```
 
@@ -201,8 +217,8 @@ Copy Arial from the Mac (run on the Mac):
 scp "/System/Library/Fonts/Supplemental/Arial.ttf" "/System/Library/Fonts/Supplemental/Arial Italic.ttf" "/System/Library/Fonts/Supplemental/Arial Bold.ttf" <user>@<server>:~/phase-diagram-mapping/fonts/
 ```
 
-When finished: `deactivate` (or just log out). Configs ending in `.local.yaml`, the data and
-`output/` are git-ignored and never pushed.
+When finished: `deactivate` (or just log out). Configs ending in `.local.yaml`, the data (with
+the tables and maps saved next to it) and `output/` are never pushed.
 
 **WSL note:** if the "server" is WSL on a Windows PC, SSH from the Mac needs an SSH server
 running inside WSL plus port forwarding on Windows; on an ordinary Linux server plain `ssh` works.

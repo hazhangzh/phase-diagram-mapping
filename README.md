@@ -31,10 +31,18 @@ see [docs/remote-usage.md](docs/remote-usage.md).
 ```bash
 .venv/bin/python scripts/build_xyz.py config/my_run.build.local.yaml          # table, then the map
 .venv/bin/python scripts/build_xyz.py config/my_run.build.local.yaml --no-plot
+.venv/bin/python scripts/build_xyz.py config/my_run.build.local.yaml --data "/data/another run"
 ```
 
-Copy [config/build.yaml](config/build.yaml) to a `*.local.yaml` file (git-ignored) and set the
-paths. The expected raw layout:
+Copy [config/build.yaml](config/build.yaml) to a `*.local.yaml` file (git-ignored) and set
+`data_dir` to the run folder. That is the only path that changes between runs: `raw.folder`,
+`raw.x_file`, `raw.background` and `y.range_file` are relative to it. In the output names (build
+and plot configs) `{data}` becomes the run folder and `{run}` the run name, the folder name with
+spaces turned into `_` (or `run_name` / `--run`); the templates use `"{data}/{run}_xyz.csv"` and
+`"{data}/{run}_map"`, so the table and maps are saved next to the raw data (quote values that
+start with `{`). `--data` switches the run without editing the file; it is
+relative to the current folder, so `cd` into a run and pass `--data .`. `plot:` may list
+several plot configs. The expected raw layout:
 
 ```
 <run>/
@@ -69,7 +77,7 @@ Another raw format (e.g. two columns x, z per file) is `raw.format: xz`; a new f
 ```
 
 This plots the synthetic example [examples/synthetic_PL.csv](examples/synthetic_PL.csv) to
-`output/synthetic_PL.{png,tiff,pdf,svg}`: PNG/TIFF at 600 dpi, and PDF/SVG with editable text
+`examples/synthetic_PL_map.{png,tiff,pdf,svg}` (next to the input table): PNG/TIFF at 600 dpi, and PDF/SVG with editable text
 (TrueType fonts in the PDF, `<text>` elements in the SVG).
 
 For your own data, copy `config/plot.yaml` to e.g. `config/my_run.local.yaml` (git-ignored),
